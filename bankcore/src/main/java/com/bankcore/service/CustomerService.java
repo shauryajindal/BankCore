@@ -2,9 +2,11 @@ package com.bankcore.service;
 
 import com.bankcore.dto.mapper.CustomerMapper;
 import com.bankcore.dto.request.CustomerRegistrationRequest;
+import com.bankcore.dto.request.CustomerUpdateRequest;
 import com.bankcore.dto.response.CustomerResponse;
 import com.bankcore.entity.Customer;
 import com.bankcore.exception.ResourceAlreadyExistsException;
+import com.bankcore.exception.ResourceNotFoundException;
 import com.bankcore.repository.CustomerRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -50,6 +52,26 @@ public class CustomerService {
         return customerMapper.toCustomerResponse(savedCustomer);
 
 
+    }
+
+    @Transactional
+    public CustomerResponse updateCustomer(long customerId,CustomerUpdateRequest customerUpdateRequest){
+        Customer customer=findCustomer(customerId);
+        customer.setOccupation(customerUpdateRequest.occupation());
+        customer.setAddress(
+                customerMapper.toAddress(customerUpdateRequest.address())
+        );
+        customerRepository.save(customer);
+        return customerMapper.toCustomerResponse(customer);
+    }
+
+    @Transactional
+    public CustomerResponse getCurrentCustomer(long customerId){
+        return customerMapper.toCustomerResponse(findCustomer(customerId));
+    }
+    private Customer findCustomer(long customerId){
+        return customerRepository.findById(customerId)
+                .orElseThrow(()-> new  ResourceNotFoundException("Customer not found"));
     }
 
 

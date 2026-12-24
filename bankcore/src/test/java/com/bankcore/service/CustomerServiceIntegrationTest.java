@@ -1,5 +1,6 @@
 package com.bankcore.service;
 
+import com.bankcore.config.AbstractIntegrationTest;
 import com.bankcore.dto.mapper.CustomerMapper;
 import com.bankcore.dto.request.AddressRequest;
 import com.bankcore.dto.request.CustomerRegistrationRequest;
@@ -11,66 +12,19 @@ import com.bankcore.entity.Enums.KycStatus;
 import com.bankcore.entity.Enums.Occupation;
 import com.bankcore.exception.ResourceAlreadyExistsException;
 import com.bankcore.repository.CustomerRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.junit.jupiter.Container;
-
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
-
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Locale;
 import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
-@ActiveProfiles("test")
-@Testcontainers
-public class CustomerServiceIntegrationTest {
+public class CustomerServiceIntegrationTest extends AbstractIntegrationTest {
 
-    @Autowired
-    private javax.sql.DataSource dataSource;
-
-    @Test
-    void shouldUseTestcontainersDatabase() throws SQLException {
-
-        try (Connection connection = dataSource.getConnection()) {
-
-            String jdbcUrl = connection.getMetaData().getURL();
-            String database = connection.getCatalog();
-
-            System.out.println("ACTUAL JDBC URL: " + jdbcUrl);
-            System.out.println("ACTUAL DATABASE: " + database);
-
-            assertTrue(jdbcUrl.contains("bankcore_test"));
-            assertEquals("bankcore_test", database);
-        }
-    }
-
-    @Container
-    static final MySQLContainer mySQLcontainer=new MySQLContainer("mysql:8.4")
-            .withDatabaseName("bankcore_test")
-            .withUsername("test")
-            .withPassword("test");
-
-    @DynamicPropertySource
-    static void configureProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", mySQLcontainer::getJdbcUrl);
-        registry.add("spring.datasource.password", mySQLcontainer::getPassword);
-        registry.add("spring.datasource.username", mySQLcontainer::getUsername);
-
-
-    }
 
     @Autowired
     private CustomerService customerService;
@@ -80,6 +34,11 @@ public class CustomerServiceIntegrationTest {
     private CustomerRepository customerRepository;
     @Autowired
     private CustomerMapper customerMapper;
+
+    @BeforeEach
+    void cleanDatabase() {
+        customerRepository.deleteAllInBatch();
+    }
 
     @Test
     void shouldRegisterCustomerSuccessfully(){
@@ -445,7 +404,7 @@ public class CustomerServiceIntegrationTest {
         ExecutorService executor= Executors.newFixedThreadPool(2);
 
         CountDownLatch ready = new CountDownLatch(2);
-        CountDownLatch start = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
 
         try{
             Callable<Boolean> registrationTask=()->{
@@ -462,8 +421,17 @@ public class CustomerServiceIntegrationTest {
                 }
             };
 
-            Future<Boolean>result1=executor.submit(registrationTask);
-            Future<Boolean>result2=executor.submit(registrationTask);
+            Future<Boolean> result1 = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                return register(request1);
+            });
+
+            Future<Boolean> result2 = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                return register(request2);
+            });
 
             assertTrue(ready.await(5, TimeUnit.SECONDS));
 

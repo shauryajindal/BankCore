@@ -1,9 +1,11 @@
 package com.bankcore.service;
 
+import com.bankcore.config.AbstractIntegrationTest;
 import com.bankcore.dto.request.AddressRequest;
 import com.bankcore.dto.request.CustomerRegistrationRequest;
 import com.bankcore.dto.request.LoginRequest;
 import com.bankcore.dto.response.CustomerResponse;
+import com.bankcore.dto.response.LoginResponse;
 import com.bankcore.entity.Customer;
 import com.bankcore.entity.Enums.CustomerStatus;
 import com.bankcore.entity.Enums.KycStatus;
@@ -11,18 +13,19 @@ import com.bankcore.entity.Enums.Occupation;
 import com.bankcore.repository.CustomerRepository;
 import com.bankcore.security.CustomerPrincipal;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.DisabledException;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+
+import java.time.Duration;
 import java.util.Locale;
 
 import java.time.LocalDate;
@@ -32,30 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
-@ActiveProfiles("test")
-@Testcontainers
-public class AuthenticationServiceIntegrationTest {
-
-    @Container
-    static final MySQLContainer mySQLContainer =
-            new MySQLContainer("mysql:8.4")
-                    .withDatabaseName("bankcore_test")
-                    .withUsername("test")
-                    .withPassword("test");
-
-    @DynamicPropertySource
-    static void configureProperties(DynamicPropertyRegistry registry) {
-
-        registry.add("spring.datasource.url",
-                mySQLContainer::getJdbcUrl);
-
-        registry.add("spring.datasource.username",
-                mySQLContainer::getUsername);
-
-        registry.add("spring.datasource.password",
-                mySQLContainer::getPassword);
-    }
+public class AuthenticationServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private AuthenticationService authenticationService;
@@ -64,10 +44,21 @@ public class AuthenticationServiceIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private AuthenticationManager authenticationManager;
+
+    @Autowired
     private CustomerService customerService;
 
     @Autowired
     private CustomerRepository customerRepository;
+
+    @BeforeEach
+    void cleanDatabase() {
+        customerRepository.deleteAllInBatch();
+    }
+
+    @Autowired
+    private JwtDecoder jwtDecoder;
 
     private static final String PASSWORD = "SecurePass@123";
 
@@ -106,32 +97,7 @@ public class AuthenticationServiceIntegrationTest {
         return customerService.registerCustomer(request);
     }
 
-    @Test
-    void shouldAuthenticateCustomerWithValidCredentials() {
 
-        CustomerResponse customer = registerTestCustomer();
-
-        LoginRequest request = new LoginRequest(
-                customer.email(),
-                PASSWORD
-        );
-
-        CustomerPrincipal principal =
-                authenticationService.authenticate(request);
-
-        assertNotNull(principal);
-
-        assertEquals(customer.id(), principal.getCustomerId());
-
-        assertEquals(customer.email(), principal.getUsername());
-
-        assertTrue(principal.isEnabled());
-
-        assertTrue(principal.getAuthorities()
-                .stream()
-                .anyMatch(authority ->
-                        authority.getAuthority().equals("ROLE_CUSTOMER")));
-    }
 
     @Test
     void shouldRejectIncorrectPassword() {
@@ -173,31 +139,38 @@ public class AuthenticationServiceIntegrationTest {
                 PASSWORD
         );
 
-        CustomerPrincipal principal =
-                authenticationService.authenticate(request);
+        LoginResponse response = authenticationService.authenticate(request);
 
-        assertEquals(customer.id(), principal.getCustomerId());
+        Jwt jwt = jwtDecoder.decode(response.accessToken());
 
-        assertEquals(customer.email(), principal.getUsername());
+        assertEquals(
+                String.valueOf(customer.id()),
+                jwt.getSubject()
+        );
     }
 
     @Test
     void shouldEraseCredentialsAfterAuthentication() {
-
         CustomerResponse customer = registerTestCustomer();
 
-        LoginRequest request = new LoginRequest(
-                customer.email(),
-                PASSWORD
-        );
+        Authentication request =
+                UsernamePasswordAuthenticationToken.unauthenticated(
+                        customer.email(),
+                        PASSWORD
+                );
+
+        Authentication result =
+                authenticationManager.authenticate(request);
 
         CustomerPrincipal principal =
-                authenticationService.authenticate(request);
+                (CustomerPrincipal) result.getPrincipal();
 
+        assertTrue(result.isAuthenticated());
+        assertEquals(customer.id().longValue(), principal.getCustomerId());
+
+        assertNull(result.getCredentials());
         assertNull(principal.getPassword());
     }
-
-
 
     @Test
     void shouldNotEraseStoredPasswordHash() {
@@ -227,29 +200,24 @@ public class AuthenticationServiceIntegrationTest {
 
     @Test
     void shouldAllowRepeatedAuthentication() {
-
         CustomerResponse customer = registerTestCustomer();
 
-        LoginRequest request = new LoginRequest(
-                customer.email(),
-                PASSWORD
-        );
+        LoginRequest request =
+                new LoginRequest(customer.email(), PASSWORD);
 
-        CustomerPrincipal first =
+        LoginResponse first =
                 authenticationService.authenticate(request);
 
-        CustomerPrincipal second =
+        LoginResponse second =
                 authenticationService.authenticate(request);
 
-        assertEquals(customer.id(), first.getCustomerId());
+        Jwt firstJwt = jwtDecoder.decode(first.accessToken());
+        Jwt secondJwt = jwtDecoder.decode(second.accessToken());
 
-        assertEquals(customer.id(), second.getCustomerId());
+        String expectedSubject = String.valueOf(customer.id());
 
-        assertNotSame(first, second);
-
-        assertNull(first.getPassword());
-
-        assertNull(second.getPassword());
+        assertEquals(expectedSubject, firstJwt.getSubject());
+        assertEquals(expectedSubject, secondJwt.getSubject());
     }
 
     @Test
@@ -278,28 +246,27 @@ public class AuthenticationServiceIntegrationTest {
 
     @Test
     void shouldAuthenticateCustomerWithoutVerifiedKyc() {
+        CustomerResponse customer = registerTestCustomer();
 
-        CustomerResponse response = registerTestCustomer();
-
-        Customer customer = customerRepository
-                .findById(response.id())
+        Customer storedCustomer = customerRepository
+                .findById(customer.id())
                 .orElseThrow();
 
         assertEquals(
                 KycStatus.NOT_SUBMITTED,
-                customer.getKycStatus()
+                storedCustomer.getKycStatus()
         );
 
-        CustomerPrincipal principal =
-                authenticationService.authenticate(
-                        new LoginRequest(response.email(), PASSWORD)
-                );
+        LoginResponse response = authenticationService.authenticate(
+                new LoginRequest(customer.email(), PASSWORD)
+        );
 
-        assertNotNull(principal);
+        Jwt jwt = jwtDecoder.decode(response.accessToken());
 
-        assertEquals(response.id(), principal.getCustomerId());
-
-        assertTrue(principal.isEnabled());
+        assertEquals(
+                String.valueOf(customer.id()),
+                jwt.getSubject()
+        );
     }
 
     @Test
@@ -308,10 +275,8 @@ public class AuthenticationServiceIntegrationTest {
 
         CustomerResponse customer = registerTestCustomer();
 
-        LoginRequest request = new LoginRequest(
-                customer.email(),
-                PASSWORD
-        );
+        LoginRequest request =
+                new LoginRequest(customer.email(), PASSWORD);
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
@@ -319,35 +284,35 @@ public class AuthenticationServiceIntegrationTest {
         CountDownLatch start = new CountDownLatch(1);
 
         try {
-
-            Callable<CustomerPrincipal> task = () -> {
-
+            Callable<LoginResponse> task = () -> {
                 ready.countDown();
                 start.await();
 
                 return authenticationService.authenticate(request);
             };
 
-            Future<CustomerPrincipal> first = executor.submit(task);
-            Future<CustomerPrincipal> second = executor.submit(task);
+            Future<LoginResponse> first = executor.submit(task);
+            Future<LoginResponse> second = executor.submit(task);
 
             assertTrue(ready.await(5, TimeUnit.SECONDS));
-
             start.countDown();
 
-            CustomerPrincipal principal1 =
+            LoginResponse firstResponse =
                     first.get(15, TimeUnit.SECONDS);
 
-            CustomerPrincipal principal2 =
+            LoginResponse secondResponse =
                     second.get(15, TimeUnit.SECONDS);
 
-            assertEquals(customer.id(), principal1.getCustomerId());
-            assertEquals(customer.id(), principal2.getCustomerId());
+            Jwt firstJwt =
+                    jwtDecoder.decode(firstResponse.accessToken());
 
-            assertNotSame(principal1, principal2);
+            Jwt secondJwt =
+                    jwtDecoder.decode(secondResponse.accessToken());
 
-            assertNull(principal1.getPassword());
-            assertNull(principal2.getPassword());
+            String expectedSubject = String.valueOf(customer.id());
+
+            assertEquals(expectedSubject, firstJwt.getSubject());
+            assertEquals(expectedSubject, secondJwt.getSubject());
 
         } finally {
             executor.shutdownNow();
@@ -367,9 +332,7 @@ public class AuthenticationServiceIntegrationTest {
         CountDownLatch start = new CountDownLatch(1);
 
         try {
-
-            Future<CustomerPrincipal> first = executor.submit(() -> {
-
+            Future<LoginResponse> first = executor.submit(() -> {
                 ready.countDown();
                 start.await();
 
@@ -378,8 +341,7 @@ public class AuthenticationServiceIntegrationTest {
                 );
             });
 
-            Future<CustomerPrincipal> second = executor.submit(() -> {
-
+            Future<LoginResponse> second = executor.submit(() -> {
                 ready.countDown();
                 start.await();
 
@@ -389,31 +351,63 @@ public class AuthenticationServiceIntegrationTest {
             });
 
             assertTrue(ready.await(5, TimeUnit.SECONDS));
-
             start.countDown();
 
-            CustomerPrincipal principal1 =
+            LoginResponse firstResponse =
                     first.get(15, TimeUnit.SECONDS);
 
-            CustomerPrincipal principal2 =
+            LoginResponse secondResponse =
                     second.get(15, TimeUnit.SECONDS);
 
-            assertEquals(customer1.id(), principal1.getCustomerId());
-            assertEquals(customer2.id(), principal2.getCustomerId());
+            Jwt firstJwt =
+                    jwtDecoder.decode(firstResponse.accessToken());
 
-            assertEquals(customer1.email(), principal1.getUsername());
-            assertEquals(customer2.email(), principal2.getUsername());
+            Jwt secondJwt =
+                    jwtDecoder.decode(secondResponse.accessToken());
 
-            assertNotEquals(
-                    principal1.getCustomerId(),
-                    principal2.getCustomerId()
+            assertEquals(
+                    String.valueOf(customer1.id()),
+                    firstJwt.getSubject()
             );
 
-            assertNull(principal1.getPassword());
-            assertNull(principal2.getPassword());
+            assertEquals(
+                    String.valueOf(customer2.id()),
+                    secondJwt.getSubject()
+            );
+
+            assertNotEquals(
+                    firstJwt.getSubject(),
+                    secondJwt.getSubject()
+            );
 
         } finally {
             executor.shutdownNow();
         }
     }
+
+    @Test
+    void shouldAuthenticateCustomerWithValidCredentials()
+            throws Exception {
+        CustomerResponse customer1 = registerTestCustomer();
+        LoginRequest request = new LoginRequest(customer1.email(), PASSWORD);
+        LoginResponse response=authenticationService.authenticate(request);
+        assertNotNull(response);
+        assertEquals("Bearer",response.tokenType());
+        assertEquals(Long.valueOf(900L), response.expiresIn());
+
+        assertNotNull(response.accessToken());
+        assertFalse(response.accessToken().isBlank());
+        Jwt jwt=jwtDecoder.decode(response.accessToken());
+        assertNotNull(jwt);
+        assertEquals(String.valueOf(customer1.id()), jwt.getSubject());
+        assertEquals("bankcore", jwt.getClaimAsString("iss"));
+        assertNotNull(jwt.getIssuedAt());
+        assertNotNull(jwt.getExpiresAt());
+        assertEquals(
+                Duration.ofSeconds(900),
+                Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())
+        );
+
+
+            }
 }
