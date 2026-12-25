@@ -56,4 +56,18 @@ public class KycSubmission {
     protected void onCreate() {
         submittedAt = Instant.now();
     }
+
+    public static KycSubmission create(
+            Customer customer,
+            DocumentType documentType,
+            String documentNumber
+    ){
+
+        KycSubmission kycSubmission = new KycSubmission();
+        kycSubmission.customer = customer;
+        kycSubmission.documentType = documentType;
+        kycSubmission.documentNumber = documentNumber;
+        kycSubmission.verificationStatus = VerificationStatus.PENDING;
+        return kycSubmission;
+    }
 }
