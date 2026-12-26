@@ -46,7 +46,9 @@ public class SecurityConfig {
                 .httpBasic(httpBasic->httpBasic.disable())
                 .authorizeHttpRequests(auth->
                                 auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll().
-                                requestMatchers(HttpMethod.POST,"/api/v1/customers","/api/v1/auth/login").permitAll()
+                                requestMatchers(HttpMethod.POST,"/api/v1/customers",
+                                        "/api/v1/auth/login").permitAll()
+                                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                                 .anyRequest().authenticated()
                 ).oauth2ResourceServer(oauth2->
                         oauth2.jwt(jwt->jwt.jwtAuthenticationConverter(

@@ -42,6 +42,11 @@ public class KycSubmission {
     @NotNull
     private VerificationStatus verificationStatus=VerificationStatus.PENDING;
 
+    @Column(name="reviewed_by_customer_id")
+    private Long reviewedByCustomerId;
+
+    private Instant reviewedAt;
+
     @Column(nullable=false)
     private Instant submittedAt;
 
