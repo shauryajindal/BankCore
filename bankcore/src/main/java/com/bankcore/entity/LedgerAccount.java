@@ -53,4 +53,16 @@ public class LedgerAccount {
         this.createdAt = Instant.now();
     }
 
+    public static LedgerAccount createCustomerAccount(String accountCode){
+        LedgerAccount ledgerAccount = new LedgerAccount();
+
+        ledgerAccount.setAccountCode(accountCode);
+        ledgerAccount.setAccountCategory(AccountCategory.CUSTOMER);
+        ledgerAccount.normalBalance=NormalBalance.CREDIT;
+        ledgerAccount.accountName="Customer debit account";
+        ledgerAccount.active=true;
+
+        return ledgerAccount;
+    }
+
 }

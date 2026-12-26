@@ -1,4 +1,10 @@
 package com.bankcore.dto.request;
 
-public class AccountOpeningRequest {
+import com.bankcore.entity.Enums.AccountType;
+import jakarta.validation.constraints.NotNull;
+
+public record AccountOpeningRequest(
+        @NotNull
+        AccountType accountType
+) {
 }

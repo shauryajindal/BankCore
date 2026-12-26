@@ -2,11 +2,13 @@ package com.bankcore.service;
 
 import com.bankcore.dto.response.KycSubmissionResponse;
 import com.bankcore.entity.Customer;
+import com.bankcore.entity.Enums.AccountStatus;
 import com.bankcore.entity.Enums.KycStatus;
 import com.bankcore.entity.Enums.VerificationStatus;
 import com.bankcore.entity.KycSubmission;
 import com.bankcore.exception.ResourceAlreadyExistsException;
 import com.bankcore.exception.ResourceNotFoundException;
+import com.bankcore.repository.BankAccountRepository;
 import com.bankcore.repository.CustomerRepository;
 import com.bankcore.repository.KycSubmissionRepository;
 import jakarta.transaction.Transactional;
@@ -22,9 +24,13 @@ public class AdminKycService {
 
     private final CustomerRepository customerRepository;
     private final KycSubmissionRepository kycSubmissionRepository;
-    public AdminKycService(CustomerRepository customerRepository, KycSubmissionRepository kycSubmissionRepository) {
+    private final BankAccountRepository bankAccountRepository;
+
+    public AdminKycService(CustomerRepository customerRepository, KycSubmissionRepository kycSubmissionRepository
+    , BankAccountRepository bankAccountRepository) {
         this.customerRepository = customerRepository;
         this.kycSubmissionRepository = kycSubmissionRepository;
+        this.bankAccountRepository = bankAccountRepository;
     }
     @Transactional
     public Page<KycSubmissionResponse> getPending(int page,int size){
@@ -77,6 +83,13 @@ public class AdminKycService {
             submission.setVerificationStatus(VerificationStatus.VERIFIED);
             submission.setVerifiedAt(now);
             submission.setRejectionReason(null);
+            customer.setKycStatus(KycStatus.VERIFIED);
+            bankAccountRepository.findByCustomerIdAndStatusForUpdate(
+                    customerId,
+                    AccountStatus.PENDING_KYC
+            ).forEach(account->account.setAccountStatus(
+                    AccountStatus.ACTIVE
+            ));
         }else{
             submission.setVerificationStatus(VerificationStatus.REJECTED);
             submission.setVerifiedAt(null);

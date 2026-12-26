@@ -83,5 +83,28 @@ public class BankAccount {
         updatedAt = Instant.now();
     }
 
+    public static BankAccount open(
+            Customer customer,
+            AccountType accountType,
+            AccountStatus accountStatus,
+            String accountNumber,
+            LedgerAccount ledgerAccount,
+            BigDecimal dailyTransactionLimit,
+            BigDecimal yearlyTransactionLimit
+    ){
+        BankAccount bankAccount = new BankAccount();
+
+        bankAccount.ledgerAccount = ledgerAccount;
+        bankAccount.customer = customer;
+        bankAccount.accountType = accountType;
+        bankAccount.accountStatus = accountStatus;
+        bankAccount.accountNumber = accountNumber;
+        bankAccount.yearlyTransactionLimit = yearlyTransactionLimit;
+        bankAccount.dailyTransactionLimit = dailyTransactionLimit;
+        bankAccount.balance=BigDecimal.ZERO;
+
+        return bankAccount;
+    }
+
 
 }
