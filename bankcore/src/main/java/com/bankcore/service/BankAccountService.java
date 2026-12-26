@@ -137,6 +137,108 @@ public class BankAccountService {
         return toResponse(account);
     }
 
+    @Transactional
+    public AccountResponse freeze(long accountId){
+        Customer customer =lockAccountOwner(accountId);
+        BankAccount account=lockAccount(accountId);
+
+        if(account.getAccountStatus()!=AccountStatus.ACTIVE){
+            throw new ResourceAlreadyExistsException(
+                    "Only active accounts can be frozen"
+            );
+        }
+        account.setAccountStatus(AccountStatus.FROZEN);
+        bankAccountRepository.flush();
+        return toResponse(account);
+    }
+
+    @Transactional
+    public AccountResponse reactivate(long accountId){
+        Customer customer=lockAccountOwner(accountId);
+        BankAccount account=lockAccount(accountId);
+        if (account.getAccountStatus() != AccountStatus.FROZEN) {
+            throw new ResourceAlreadyExistsException(
+                    "Only frozen accounts can be reactivated"
+            );
+        }
+
+        if (customer.getCustomerStatus() != CustomerStatus.ACTIVE
+                || customer.getKycStatus() != KycStatus.VERIFIED) {
+            throw new ResourceAlreadyExistsException(
+                    "Reactivation requires an active customer with verified KYC"
+            );
+        }
+
+        account.setAccountStatus(AccountStatus.ACTIVE);
+        bankAccountRepository.flush();
+
+        return toResponse(account);
+    }
+
+    @Transactional
+    public AccountResponse closeMyAccount(
+            long customerId,
+            long accountId
+    ) {
+        Customer customer = customerRepository
+                .findByIdForUpdate(customerId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Customer not found")
+                );
+
+        if (customer.getCustomerStatus() != CustomerStatus.ACTIVE) {
+            throw new ResourceAlreadyExistsException(
+                    "Account closure requires an active customer"
+            );
+        }
+
+        BankAccount account = lockAccount(accountId);
+
+        if (account.getCustomer().getId().longValue() != customerId) {
+            throw new ResourceNotFoundException("Account not found");
+        }
+
+        AccountStatus status = account.getAccountStatus();
+
+        if (status != AccountStatus.ACTIVE
+                && status != AccountStatus.PENDING_KYC) {
+            throw new ResourceAlreadyExistsException(
+                    "Only active or pending-KYC accounts can be closed"
+            );
+        }
+
+        if (account.getBalance().compareTo(BigDecimal.ZERO) != 0) {
+            throw new ResourceAlreadyExistsException(
+                    "Account balance must be zero before closure"
+            );
+        }
+
+        account.setAccountStatus(AccountStatus.CLOSED);
+        account.getLedgerAccount().setActive(false);
+
+        bankAccountRepository.flush();
+
+        return toResponse(account);
+    }
+
+
+
+
+    private Customer lockAccountOwner(long accountId){
+        Long customerId=bankAccountRepository
+                .findCustomerIdByAccountId(accountId)
+                .orElseThrow(()-> new ResourceNotFoundException("Account not found"));
+        return customerRepository
+                .findByIdForUpdate(customerId)
+                .orElseThrow(()->new ResourceNotFoundException("Customer not found"));
+
+    }
+    private BankAccount lockAccount(long accountId){
+        return bankAccountRepository.findByIdForUpdate(accountId)
+                .orElseThrow(()->new ResourceNotFoundException("Account not found"));
+
+    }
+
     private AccountResponse toResponse(BankAccount account) {
         return new AccountResponse(
                 account.getId(),

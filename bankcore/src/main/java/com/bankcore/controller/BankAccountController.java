@@ -61,4 +61,17 @@ public class BankAccountController {
         ));
     }
 
+    @PostMapping("/{id}/close")
+    public ResponseEntity<AccountResponse> closeMyAccount(
+            @AuthenticationPrincipal CustomerPrincipal principal,
+            @PathVariable("id") long id
+    ) {
+        return ResponseEntity.ok(
+                bankAccountService.closeMyAccount(
+                        principal.getCustomerId(),
+                        id
+                )
+        );
+    }
+
 }

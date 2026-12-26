@@ -46,6 +46,14 @@ public interface BankAccountRepository extends JpaRepository<BankAccount,Long> {
             @Param("status") AccountStatus status
     );
 
+    @Query("""
+        select b.customer.id
+        from BankAccount b
+        where b.id = :accountId
+        """)
+    Optional<Long> findCustomerIdByAccountId(
+            @Param("accountId") Long accountId
+    );
 
 
 }
