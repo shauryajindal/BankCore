@@ -22,13 +22,13 @@ public interface KycSubmissionRepository extends JpaRepository<KycSubmission, Lo
     Page<KycSubmission>findByVerificationStatus(VerificationStatus verificationStatus, Pageable pageable);
 
     @Query("""
-           select s.customerId
+           select s.customer.id
            from KycSubmission s
-           where s.id==:id
+           where s.id=:id
 """)
     Optional<Long> findCustomerIdBySubmissionId(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select s from KycSubmission s where s.id==:id")
+    @Query("select s from KycSubmission s where s.id=:id")
     Optional<KycSubmission> findByIdForUpdate(@Param("id")Long id);
 }

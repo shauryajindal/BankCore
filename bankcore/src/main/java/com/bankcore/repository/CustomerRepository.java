@@ -16,6 +16,6 @@ public interface CustomerRepository extends JpaRepository<Customer,Long> {
     boolean existsByEmail(String email);
     boolean existsByPhoneNumber(String PhoneNumber);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select c from customrs where c.id==:id")
+    @Query("SELECT c FROM Customer c WHERE c.id = :id")
     Optional<Customer> findByIdForUpdate(@Param("id") Long id);
 }

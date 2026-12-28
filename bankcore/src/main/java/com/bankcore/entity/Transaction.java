@@ -3,10 +3,7 @@ package com.bankcore.entity;
 import com.bankcore.entity.Enums.TransactionStatus;
 import com.bankcore.entity.Enums.TransactionType;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -15,6 +12,7 @@ import org.hibernate.annotations.Check;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -95,6 +93,7 @@ public class Transaction {
 
     @NotBlank
     @Column(nullable = false,length = 50)
+    @Size(max=50)
     private String idempotencyKey;
 
     @Column(nullable = false,updatable = false)
@@ -107,5 +106,39 @@ public class Transaction {
     @PrePersist
     protected void onCreate(){
         createdAt = Instant.now();
+    }
+
+    public static Transaction createTransfer(
+            Customer customer,
+            BankAccount source,
+            BankAccount destination,
+            BigDecimal amount,
+            String description,
+            String idempotencyKey
+    ) {
+        Transaction transaction = new Transaction();
+
+        transaction.customer = customer;
+        transaction.sourceBankAccount = source;
+        transaction.destinationBankAccount = destination;
+        transaction.transactionType = TransactionType.TRANSFER;
+        transaction.status = TransactionStatus.PROCESSING;
+        transaction.transactionReference = UUID.randomUUID().toString();
+        transaction.amount = amount;
+        transaction.description = description;
+        transaction.idempotencyKey = idempotencyKey;
+
+        return transaction;
+    }
+
+    public void markCompleted(Instant completedAt) {
+        if (status != TransactionStatus.PROCESSING) {
+            throw new IllegalStateException(
+                    "Only processing transactions can be completed"
+            );
+        }
+
+        this.status = TransactionStatus.COMPLETED;
+        this.completedAt = completedAt;
     }
 }

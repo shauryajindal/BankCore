@@ -50,7 +50,7 @@ public class BankAccountController {
         ));
     }
 
-    @GetMapping
+    @GetMapping("/{id}")
     public ResponseEntity<AccountResponse> getMyAccount(
             @AuthenticationPrincipal CustomerPrincipal customerPrincipal,
             @PathVariable("id") long id

@@ -37,8 +37,8 @@ public interface BankAccountRepository extends JpaRepository<BankAccount,Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
     select b from BankAccount b
-    where b.id==:customerId
-    And b.accountStatus==:status
+    where b.customer.id=:customerId
+    And b.accountStatus=:status
     order by b.id ASC
 """)
     List<BankAccount> findByCustomerIdAndStatusForUpdate(
@@ -53,6 +53,14 @@ public interface BankAccountRepository extends JpaRepository<BankAccount,Long> {
         """)
     Optional<Long> findCustomerIdByAccountId(
             @Param("accountId") Long accountId
+    );
+
+    @Query("""
+        select b.id from BankAccount b
+        where b.accountNumber = :accountNumber
+        """)
+    Optional<Long> findIdByAccountNumber(
+            @Param("accountNumber") String accountNumber
     );
 
 
