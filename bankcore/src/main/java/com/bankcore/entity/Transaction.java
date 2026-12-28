@@ -87,6 +87,9 @@ public class Transaction {
     @DecimalMin(value="0.01")
     private BigDecimal amount;
 
+    @Column(name = "initiated_by_customer_id")
+    private Long initiatedByCustomerId;
+
     @Column(length = 150)
     @Size(max=150)
     private String description;
@@ -127,6 +130,7 @@ public class Transaction {
         transaction.amount = amount;
         transaction.description = description;
         transaction.idempotencyKey = idempotencyKey;
+        transaction.initiatedByCustomerId = customer.getId();
 
         return transaction;
     }
@@ -140,5 +144,29 @@ public class Transaction {
 
         this.status = TransactionStatus.COMPLETED;
         this.completedAt = completedAt;
+    }
+
+    public static Transaction createDeposit(
+            Customer customer,
+            BankAccount destination,
+            BigDecimal amount,
+            String description,
+            String idempotencyKey,
+            long adminId
+    ) {
+        Transaction transaction = new Transaction();
+
+        transaction.customer = customer;
+        transaction.initiatedByCustomerId = adminId;
+        transaction.destinationBankAccount = destination;
+        transaction.sourceBankAccount = null;
+        transaction.transactionType = TransactionType.DEPOSIT;
+        transaction.status = TransactionStatus.PROCESSING;
+        transaction.transactionReference = UUID.randomUUID().toString();
+        transaction.amount = amount;
+        transaction.description = description;
+        transaction.idempotencyKey = idempotencyKey;
+
+        return transaction;
     }
 }

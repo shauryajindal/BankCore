@@ -65,4 +65,16 @@ public class LedgerAccount {
         return ledgerAccount;
     }
 
+    public static LedgerAccount createSystemCash() {
+        LedgerAccount account = new LedgerAccount();
+
+        account.accountCategory = AccountCategory.SYSTEM;
+        account.normalBalance = NormalBalance.DEBIT;
+        account.accountName = "Simulated cash";
+        account.accountCode = "SYSTEM_CASH";
+        account.active = true;
+
+        return account;
+    }
+
 }
