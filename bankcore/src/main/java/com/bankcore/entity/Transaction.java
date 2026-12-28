@@ -169,4 +169,27 @@ public class Transaction {
 
         return transaction;
     }
+
+    public static Transaction createWithdrawal(
+            Customer customer,
+            BankAccount source,
+            BigDecimal amount,
+            String description,
+            String idempotencyKey
+    ) {
+        Transaction transaction = new Transaction();
+
+        transaction.customer = customer;
+        transaction.initiatedByCustomerId = customer.getId();
+        transaction.sourceBankAccount = source;
+        transaction.destinationBankAccount = null;
+        transaction.transactionType = TransactionType.WITHDRAWAL;
+        transaction.status = TransactionStatus.PROCESSING;
+        transaction.transactionReference = UUID.randomUUID().toString();
+        transaction.amount = amount;
+        transaction.description = description;
+        transaction.idempotencyKey = idempotencyKey;
+
+        return transaction;
+    }
 }
