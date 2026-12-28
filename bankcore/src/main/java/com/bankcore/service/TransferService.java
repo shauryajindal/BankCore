@@ -1,18 +1,13 @@
 package com.bankcore.service;
 
+import com.bankcore.dto.request.BeneficiaryPaymentRequest;
 import com.bankcore.dto.request.TransferRequest;
 import com.bankcore.dto.response.TransactionResponse;
-import com.bankcore.entity.BankAccount;
-import com.bankcore.entity.Customer;
+import com.bankcore.entity.*;
 import com.bankcore.entity.Enums.*;
-import com.bankcore.entity.LedgerEntry;
-import com.bankcore.entity.Transaction;
 import com.bankcore.exception.ResourceAlreadyExistsException;
 import com.bankcore.exception.ResourceNotFoundException;
-import com.bankcore.repository.BankAccountRepository;
-import com.bankcore.repository.CustomerRepository;
-import com.bankcore.repository.LedgerEntryRepository;
-import com.bankcore.repository.TransactionRepository;
+import com.bankcore.repository.*;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -39,6 +34,7 @@ public class TransferService {
     private final BankAccountRepository bankAccountRepository;
     private final TransactionRepository transactionRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
+    private final BeneficiaryRepository beneficiaryRepository;
 
     @Transactional(
             isolation= Isolation.READ_COMMITTED,
@@ -47,7 +43,21 @@ public class TransferService {
     public TransactionResponse transfer(
             long customerId,
             String idempotencyKey,
-            TransferRequest transferRequest
+            TransferRequest request
+    ) {
+        return performTransfer(
+                customerId,
+                idempotencyKey,
+                request,
+                null
+        );
+    }
+
+    private TransactionResponse performTransfer(
+            long customerId,
+            String idempotencyKey,
+            TransferRequest transferRequest,
+            Long beneficiaryId
     ){
         if(idempotencyKey==null
         || idempotencyKey.isBlank()
@@ -97,10 +107,38 @@ public class TransferService {
         if(existing.isPresent()){
             Transaction previous=existing.get();
             verifyReplay(previous,transferRequest);
+            if (!Objects.equals(
+                    previous.getBeneficiaryId(),
+                    beneficiaryId
+            )) {
+                throw conflict(
+                        "Idempotency key was used for a different payment route"
+                );
+            }
+
             if(previous.getStatus()!=TransactionStatus.COMPLETED){
                 throw conflict("Transaction is not completed");
             }
             return toResponse(previous);
+        }
+        if (beneficiaryId != null) {
+            Beneficiary beneficiary = beneficiaryRepository
+                    .findByIdAndCustomerId(beneficiaryId, customerId)
+                    .orElseThrow(() ->
+                            new ResourceNotFoundException(
+                                    "Beneficiary not found"
+                            )
+                    );
+
+            if (beneficiary.getBeneficiaryStatus()
+                    != BeneficiaryStatus.ACTIVE) {
+                throw conflict("Beneficiary is inactive");
+            }
+
+            if (!beneficiary.getBeneficiaryBankAccount().getAccountNumber()
+                    .equals(transferRequest.destinationAccountNumber())) {
+                throw conflict("Beneficiary destination has changed");
+            }
         }
 
         BankAccount firstAccount=lockBankAccount(Math.min(sourceAccountId,destinationAccountId));
@@ -136,6 +174,7 @@ public class TransferService {
                 transferRequest.description(),
                 idempotencyKey
         );
+        transaction.setBeneficiaryId(beneficiaryId);
 
         transactionRepository.saveAndFlush(transaction);
 
@@ -166,6 +205,41 @@ public class TransferService {
 
     }
 
+    @Transactional(
+            isolation = Isolation.READ_COMMITTED,
+            rollbackFor = Exception.class
+    )
+    public TransactionResponse payBeneficiary(
+            long customerId,
+            String idempotencyKey,
+            BeneficiaryPaymentRequest request
+    ) {
+        String destinationAccountNumber = beneficiaryRepository
+                .findAccountNumberByIdAndCustomerId(
+                        request.beneficiaryId(),
+                        customerId
+                )
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Beneficiary not found"
+                        )
+                );
+
+        TransferRequest transferRequest = new TransferRequest(
+                request.sourceAccountId(),
+                destinationAccountNumber,
+                request.amount(),
+                request.description()
+        );
+
+        return performTransfer(
+                customerId,
+                idempotencyKey,
+                transferRequest,
+                request.beneficiaryId()
+        );
+    }
+
     private Customer lockCustomer(long id){
         return customerRepository.findByIdForUpdate(id)
                 .orElseThrow(()->new ResourceNotFoundException("Customer not found"));
@@ -191,6 +265,7 @@ public class TransferService {
             throw conflict("Account is not eligible for transfers");
         }
     }
+
     private void enforceLimits(
             BankAccount source,
             BigDecimal amount,

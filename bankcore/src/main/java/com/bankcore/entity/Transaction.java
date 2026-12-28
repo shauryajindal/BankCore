@@ -82,6 +82,9 @@ public class Transaction {
     @JoinColumn(name="destination_account_id")
     private BankAccount destinationBankAccount;
 
+    @Column(name = "beneficiary_id", updatable = false)
+    private Long beneficiaryId;
+
     @Column(nullable = false, precision = 19, scale = 2)
     @NotNull
     @DecimalMin(value="0.01")

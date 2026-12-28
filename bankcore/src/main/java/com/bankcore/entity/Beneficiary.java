@@ -5,10 +5,14 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.time.Instant;
 
 @Entity
+@Getter
+@Setter
 @Table(uniqueConstraints = {
         @UniqueConstraint(
                 name="uk_customer_beneficiary_account",
@@ -57,5 +61,33 @@ public class Beneficiary {
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = Instant.now();
+    }
+
+    public static Beneficiary create(
+            Customer customer,
+            BankAccount account,
+            String nickname
+    ) {
+        Beneficiary beneficiary = new Beneficiary();
+
+        beneficiary.customer = customer;
+        beneficiary.beneficiaryBankAccount = account;
+        beneficiary.nickname = nickname;
+        beneficiary.beneficiaryStatus = BeneficiaryStatus.ACTIVE;
+
+        return beneficiary;
+    }
+
+    public void reactivate(String nickname) {
+        this.nickname = nickname;
+        this.beneficiaryStatus = BeneficiaryStatus.ACTIVE;
+    }
+
+    public void rename(String nickname) {
+        this.nickname = nickname;
+    }
+
+    public void deactivate() {
+        this.beneficiaryStatus = BeneficiaryStatus.INACTIVE;
     }
 }
