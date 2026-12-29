@@ -4,6 +4,7 @@ import com.bankcore.dto.request.KycSubmissionRequest;
 import com.bankcore.dto.response.KycSubmissionResponse;
 import com.bankcore.security.CustomerPrincipal;
 import com.bankcore.service.KycService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,7 +21,7 @@ public class KycController {
     @PostMapping
     public ResponseEntity<KycSubmissionResponse> submit(
             @AuthenticationPrincipal CustomerPrincipal principal,
-            @RequestBody KycSubmissionRequest request
+           @Valid @RequestBody KycSubmissionRequest request
             ){
         KycSubmissionResponse res=kycService.submit(
                 principal.getCustomerId(),

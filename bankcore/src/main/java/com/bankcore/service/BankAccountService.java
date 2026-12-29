@@ -5,6 +5,7 @@ import com.bankcore.dto.response.AccountResponse;
 import com.bankcore.entity.BankAccount;
 import com.bankcore.entity.Customer;
 import com.bankcore.entity.Enums.AccountStatus;
+import com.bankcore.entity.Enums.ActorType;
 import com.bankcore.entity.Enums.CustomerStatus;
 import com.bankcore.entity.Enums.KycStatus;
 import com.bankcore.entity.LedgerAccount;
@@ -32,6 +33,7 @@ public class BankAccountService {
     private final LedgerAccountRepository ledgerAccountRepository;
     private final BigDecimal dailyLimit;
     private final BigDecimal yearlyLimit;
+    private final AuditLogService auditLogService;
     public BankAccountService(
             BankAccountRepository bankAccountRepository,
             CustomerRepository customerRepository,
@@ -39,7 +41,8 @@ public class BankAccountService {
             @Value("${bankcore.accounts.daily-limit}")
             BigDecimal dailyLimit,
             @Value("${bankcore.accounts.yearly-limit}")
-            BigDecimal yearlyLimit
+            BigDecimal yearlyLimit,
+            AuditLogService auditLogService
             ) {
 
         if(dailyLimit.signum()<=0
@@ -56,6 +59,7 @@ public class BankAccountService {
         this.ledgerAccountRepository = ledgerAccountRepository;
         this.dailyLimit = dailyLimit;
         this.yearlyLimit = yearlyLimit;
+        this.auditLogService = auditLogService;
     }
 
     @Transactional
@@ -63,7 +67,7 @@ public class BankAccountService {
             long customerId,
             AccountOpeningRequest request
     ){
-        Customer customer=customerRepository.findById(customerId)
+        Customer customer=customerRepository.findByIdForUpdate(customerId)
                 .orElseThrow(()->new ResourceNotFoundException("Customer not found"));
 
         if(customer.getCustomerStatus()!= CustomerStatus.ACTIVE){
@@ -105,7 +109,19 @@ public class BankAccountService {
                 yearlyLimit
         );
 
-        return toResponse(bankAccountRepository.saveAndFlush(bankAccount));
+        BankAccount saved =
+                bankAccountRepository.saveAndFlush(bankAccount);
+
+        auditLogService.record(
+                customerId,
+                ActorType.valueOf(customer.getRole().name()),
+                "ACCOUNT_OPENED",
+                "BANK_ACCOUNT",
+                saved.getId(),
+                "Bank account opened"
+        );
+
+        return toResponse(saved);
     }
 
     @Transactional
@@ -138,7 +154,7 @@ public class BankAccountService {
     }
 
     @Transactional
-    public AccountResponse freeze(long accountId){
+    public AccountResponse freeze(long accountId,long adminId){
         Customer customer =lockAccountOwner(accountId);
         BankAccount account=lockAccount(accountId);
 
@@ -148,12 +164,20 @@ public class BankAccountService {
             );
         }
         account.setAccountStatus(AccountStatus.FROZEN);
+        auditLogService.record(
+                adminId,
+                ActorType.ADMIN,
+                "ACCOUNT_FROZEN",
+                "BANK_ACCOUNT",
+                account.getId(),
+                "Account frozen by administrator"
+        );
         bankAccountRepository.flush();
         return toResponse(account);
     }
 
     @Transactional
-    public AccountResponse reactivate(long accountId){
+    public AccountResponse reactivate(long accountId,long adminId){
         Customer customer=lockAccountOwner(accountId);
         BankAccount account=lockAccount(accountId);
         if (account.getAccountStatus() != AccountStatus.FROZEN) {
@@ -170,6 +194,14 @@ public class BankAccountService {
         }
 
         account.setAccountStatus(AccountStatus.ACTIVE);
+        auditLogService.record(
+                adminId,
+                ActorType.ADMIN,
+                "ACCOUNT_REACTIVATED",
+                "BANK_ACCOUNT",
+                account.getId(),
+                "Account reactivated by administrator"
+        );
         bankAccountRepository.flush();
 
         return toResponse(account);
@@ -215,6 +247,15 @@ public class BankAccountService {
 
         account.setAccountStatus(AccountStatus.CLOSED);
         account.getLedgerAccount().setActive(false);
+
+        auditLogService.record(
+                customerId,
+                ActorType.valueOf(customer.getRole().name()),
+                "ACCOUNT_CLOSED",
+                "BANK_ACCOUNT",
+                account.getId(),
+                "Zero-balance account closed"
+        );
 
         bankAccountRepository.flush();
 

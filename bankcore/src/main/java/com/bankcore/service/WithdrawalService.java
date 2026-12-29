@@ -34,6 +34,8 @@ public class WithdrawalService {
     private final LedgerAccountRepository ledgerAccountRepository;
     private final TransactionRepository transactionRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
+    private final FraudRuleService fraudRuleService;
+    private final AuditLogService auditLogService;
 
     @Transactional(
             isolation = Isolation.READ_COMMITTED,
@@ -125,6 +127,12 @@ public class WithdrawalService {
 
         enforceLimits(account, amount, completedAt);
 
+        fraudRuleService.checkOutgoing(
+                customerId,
+                amount,
+                completedAt
+        );
+
         LedgerAccount cash = ledgerAccountRepository
                 .findByAccountCode("SYSTEM_CASH")
                 .orElseThrow(() ->
@@ -168,6 +176,15 @@ public class WithdrawalService {
 
         account.setBalance(account.getBalance().subtract(amount));
         transaction.markCompleted(completedAt);
+
+        auditLogService.record(
+                customerId,
+                ActorType.valueOf(customer.getRole().name()),
+                "WITHDRAWAL_COMPLETED",
+                "TRANSACTION",
+                transaction.getId(),
+                "Simulated cash withdrawal posted"
+        );
 
         transactionRepository.flush();
 

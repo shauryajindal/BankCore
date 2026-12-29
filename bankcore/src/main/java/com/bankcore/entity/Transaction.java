@@ -65,8 +65,8 @@ public class Transaction {
     private TransactionStatus status=TransactionStatus.PENDING;
 
     @NotBlank
-    @Column(nullable = false,length = 30,unique=true)
-    @Size(max = 30)
+    @Column(nullable = false,length = 36,unique=true)
+    @Size(max = 36)
     private String transactionReference;
 
     @ManyToOne(fetch = FetchType.LAZY)

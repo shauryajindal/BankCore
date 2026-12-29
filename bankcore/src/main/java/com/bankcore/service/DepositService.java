@@ -29,9 +29,11 @@ public class DepositService {
     private final LedgerAccountRepository ledgerAccountRepository;
     private final TransactionRepository transactionRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
+    private final AuditLogService auditLogService;
 
-    @Transactional(isolation = Isolation.REPEATABLE_READ,
-    rollbackFor=Exception.class
+    @Transactional(
+            isolation = Isolation.READ_COMMITTED,
+            rollbackFor = Exception.class
     )
     public TransactionResponse deposit(
             long adminId,
@@ -49,7 +51,11 @@ public class DepositService {
                 .findCustomerIdByAccountId(request.accountId())
                 .orElseThrow(this::accountNotFound);
 
-        Customer customer=customerRepository.findById(customerId).orElseThrow(this::accountNotFound);
+        Customer customer = customerRepository
+                .findByIdForUpdate(customerId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Customer not found")
+                );
 
         var existing=transactionRepository
                 .findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey);
@@ -115,6 +121,14 @@ public class DepositService {
        );
        bankAccount.setBalance(newBalance);
        transaction.markCompleted(Instant.now());
+        auditLogService.record(
+                adminId,
+                ActorType.ADMIN,
+                "DEPOSIT_COMPLETED",
+                "TRANSACTION",
+                transaction.getId(),
+                "Simulated cash deposit posted"
+        );
        transactionRepository.flush();
        return toResponse(transaction);
     }

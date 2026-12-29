@@ -75,7 +75,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
     BigDecimal sumDuring(
             @Param("ledgerId") Long ledgerId,
             @Param("entryType")EntryType entryType,
-            @Param("before") Instant before,
+            @Param("from") Instant from,
             @Param("to") Instant to
     );
 }

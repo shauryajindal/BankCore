@@ -35,6 +35,8 @@ public class TransferService {
     private final TransactionRepository transactionRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
     private final BeneficiaryRepository beneficiaryRepository;
+    private final FraudRuleService fraudRuleService;
+    private final AuditLogService auditLogService;
 
     @Transactional(
             isolation= Isolation.READ_COMMITTED,
@@ -164,6 +166,11 @@ public class TransferService {
 
         Instant completedAt=Instant.now();
         enforceLimits(source,amount,completedAt);
+        fraudRuleService.checkOutgoing(
+                customerId,
+                amount,
+                completedAt
+        );
         Customer sender=firstCustomer.getId().longValue()==customerId?firstCustomer:secondCustomer;
 
         Transaction transaction=Transaction.createTransfer(
@@ -198,6 +205,14 @@ public class TransferService {
         source.setBalance(source.getBalance().subtract(amount));
         destination.setBalance(destinationBalance);
         transaction.markCompleted(completedAt);
+        auditLogService.record(
+                customerId,
+                ActorType.valueOf(sender.getRole().name()),
+                beneficiaryId==null?"TRANSFER COMPLETED":"BENEFICIARY_PAYMENT COMPLETED",
+                "TRANSACTION",
+                transaction.getId(),
+                "Internal transfer processed"
+        );
         transactionRepository.flush();
         return toResponse(transaction);
 

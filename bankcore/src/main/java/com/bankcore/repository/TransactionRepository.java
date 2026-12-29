@@ -31,4 +31,19 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             @Param("end") Instant end
     );
 
+    @Query("""
+      select count(t)
+      from Transaction t
+      where t.customer.id=:customerId
+      and t.sourceBankAccount IS NOT NULL
+      and t.status=com.bankcore.entity.Enums.TransactionStatus.COMPLETED
+      and t.completedAt>=:from
+      and t.completedAt<=:to
+""")
+    long countCompletedOutgoingDuring(
+            @Param("customerId") long customerId,
+            @Param("from") Instant from,
+            @Param("to") Instant to
+    );
+
 }

@@ -106,4 +106,20 @@ public class GlobalExceptionHandler {
         );
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(res);
     }
+
+    @ExceptionHandler(FraudBlockedException.class)
+    public ResponseEntity<ExceptionResponse> handleFraudBlockedException(
+            FraudBlockedException ex,
+            HttpServletRequest req
+    ){
+        ExceptionResponse res=new ExceptionResponse(
+                Instant.now(),
+                HttpStatus.CONFLICT.value(),
+                HttpStatus.CONFLICT.getReasonPhrase(),
+                ex.getMessage(),
+                req.getRequestURI()
+        );
+
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(res);
+    }
 }

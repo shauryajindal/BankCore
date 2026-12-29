@@ -5,10 +5,17 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.Immutable;
 
 import java.time.Instant;
 
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Immutable
 public class AuditLog {
 
     @Id
@@ -53,5 +60,25 @@ public class AuditLog {
     @PrePersist
     protected void onCreate() {
         this.createdAt = Instant.now();
+    }
+
+    public static AuditLog create(
+            Long actorId,
+            ActorType actorType,
+            String action,
+            String entityType,
+            Long entityId,
+            String description
+    ) {
+        AuditLog log = new AuditLog();
+
+        log.actorId = actorId;
+        log.actorType = actorType;
+        log.action = action;
+        log.entityType = entityType;
+        log.entityId = entityId;
+        log.description = description;
+
+        return log;
     }
 }

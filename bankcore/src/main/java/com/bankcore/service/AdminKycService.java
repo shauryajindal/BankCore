@@ -3,6 +3,7 @@ package com.bankcore.service;
 import com.bankcore.dto.response.KycSubmissionResponse;
 import com.bankcore.entity.Customer;
 import com.bankcore.entity.Enums.AccountStatus;
+import com.bankcore.entity.Enums.ActorType;
 import com.bankcore.entity.Enums.KycStatus;
 import com.bankcore.entity.Enums.VerificationStatus;
 import com.bankcore.entity.KycSubmission;
@@ -25,12 +26,18 @@ public class AdminKycService {
     private final CustomerRepository customerRepository;
     private final KycSubmissionRepository kycSubmissionRepository;
     private final BankAccountRepository bankAccountRepository;
+    private final AuditLogService auditLogService;
 
-    public AdminKycService(CustomerRepository customerRepository, KycSubmissionRepository kycSubmissionRepository
-    , BankAccountRepository bankAccountRepository) {
+    public AdminKycService(
+            CustomerRepository customerRepository,
+            KycSubmissionRepository kycSubmissionRepository,
+            BankAccountRepository bankAccountRepository,
+            AuditLogService auditService
+    ) {
         this.customerRepository = customerRepository;
         this.kycSubmissionRepository = kycSubmissionRepository;
         this.bankAccountRepository = bankAccountRepository;
+        this.auditLogService = auditService;
     }
     @Transactional
     public Page<KycSubmissionResponse> getPending(int page,int size){
@@ -63,7 +70,7 @@ public class AdminKycService {
         if(customerId.longValue()==adminId){
             throw new ResourceAlreadyExistsException("You cannot review you own Kyc submission");
         }
-        Customer customer=customerRepository.findById(customerId)
+        Customer customer = customerRepository.findByIdForUpdate(customerId)
                 .orElseThrow(()->new ResourceNotFoundException("Customer not found"));
 
         KycSubmission submission=kycSubmissionRepository
@@ -79,25 +86,39 @@ public class AdminKycService {
         submission.setReviewedByCustomerId(adminId);
         submission.setReviewedAt(now);
 
-        if(isApproved){
+        if (isApproved) {
             submission.setVerificationStatus(VerificationStatus.VERIFIED);
             submission.setVerifiedAt(now);
             submission.setRejectionReason(null);
+
             customer.setKycStatus(KycStatus.VERIFIED);
+
             bankAccountRepository.findByCustomerIdAndStatusForUpdate(
                     customerId,
                     AccountStatus.PENDING_KYC
-            ).forEach(account->account.setAccountStatus(
-                    AccountStatus.ACTIVE
-            ));
-        }else{
+            ).forEach(account ->
+                    account.setAccountStatus(AccountStatus.ACTIVE)
+            );
+        } else {
             submission.setVerificationStatus(VerificationStatus.REJECTED);
             submission.setVerifiedAt(null);
             submission.setRejectionReason(reason.strip());
-            customer.setKycStatus(KycStatus.REJECTED);
-            kycSubmissionRepository.flush();
 
+            customer.setKycStatus(KycStatus.REJECTED);
         }
+
+        auditLogService.record(
+                adminId,
+                ActorType.ADMIN,
+                isApproved ? "KYC_APPROVED" : "KYC_REJECTED",
+                "KYC_SUBMISSION",
+                submission.getId(),
+                isApproved
+                        ? "KYC approved; eligible pending accounts activated"
+                        : "KYC rejected"
+        );
+
+        kycSubmissionRepository.flush();
 
         return toResponse(submission);
     }
