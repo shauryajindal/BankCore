@@ -121,4 +121,31 @@ public class OutboxEvent {
 
         return event;
     }
+
+    public void beginAttempt(){
+        if(status!=OutboxStatus.PENDING){
+            throw new IllegalStateException("Only pending status can be published");
+        }
+        attempts++;
+    }
+
+    public void markPublished(Instant now){
+        status=OutboxStatus.PUBLISHED;
+        publishedAt = now;
+        lastError=null;
+    }
+    public void recordFailure(String errorCode,Instant now){
+        lastError=errorCode;
+
+        if(attempts>=10){
+            status=OutboxStatus.FAILED;
+            return;
+        }
+
+        // Exponential BackOff
+
+        long delaySeconds=1L<<Math.min(attempts,8);
+
+        nextAttemptAt = now.plusSeconds(delaySeconds);
+    }
 }
