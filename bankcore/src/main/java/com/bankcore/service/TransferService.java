@@ -37,6 +37,7 @@ public class TransferService {
     private final BeneficiaryRepository beneficiaryRepository;
     private final FraudRuleService fraudRuleService;
     private final AuditLogService auditLogService;
+    private final OutboxService outboxService;
 
     @Transactional(
             isolation= Isolation.READ_COMMITTED,
@@ -213,6 +214,7 @@ public class TransferService {
                 transaction.getId(),
                 "Internal transfer processed"
         );
+        outboxService.recordCompleted(transaction);
         transactionRepository.flush();
         return toResponse(transaction);
 

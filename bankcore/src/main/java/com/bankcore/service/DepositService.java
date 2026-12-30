@@ -30,6 +30,7 @@ public class DepositService {
     private final TransactionRepository transactionRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
     private final AuditLogService auditLogService;
+    private final OutboxService outboxService;
 
     @Transactional(
             isolation = Isolation.READ_COMMITTED,
@@ -129,6 +130,8 @@ public class DepositService {
                 transaction.getId(),
                 "Simulated cash deposit posted"
         );
+
+       outboxService.recordCompleted(transaction);
        transactionRepository.flush();
        return toResponse(transaction);
     }

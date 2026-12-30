@@ -36,6 +36,7 @@ public class WithdrawalService {
     private final LedgerEntryRepository ledgerEntryRepository;
     private final FraudRuleService fraudRuleService;
     private final AuditLogService auditLogService;
+    private final OutboxService outboxService;
 
     @Transactional(
             isolation = Isolation.READ_COMMITTED,
@@ -185,6 +186,8 @@ public class WithdrawalService {
                 transaction.getId(),
                 "Simulated cash withdrawal posted"
         );
+
+        outboxService.recordCompleted(transaction);
 
         transactionRepository.flush();
 
