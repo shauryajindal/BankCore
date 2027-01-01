@@ -64,7 +64,7 @@ public class OutboxPublisherWorker {
             recordFailure(outboxEvent,e.getClass().getSimpleName());
             return true;
         }catch(RuntimeException ex){
-            recordFailure(outboxEvent, e.getClass().getSimpleName());
+            recordFailure(outboxEvent, ex.getClass().getSimpleName());
             return true;
         }
         outboxEvent.markPublished(Instant.now());
