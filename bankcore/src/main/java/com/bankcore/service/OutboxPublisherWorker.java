@@ -54,6 +54,7 @@ public class OutboxPublisherWorker {
                     outboxEvent.getPartitionKey(),
                     outboxEvent.getPayload()
             ).get(20, TimeUnit.SECONDS);
+
         }catch (InterruptedException e){
 
             Thread.currentThread().interrupt();
@@ -62,7 +63,7 @@ public class OutboxPublisherWorker {
         }catch(ExecutionException | TimeoutException e){
             recordFailure(outboxEvent,e.getClass().getSimpleName());
             return true;
-        }catch(RuntimeException e){
+        }catch(RuntimeException ex){
             recordFailure(outboxEvent, e.getClass().getSimpleName());
             return true;
         }
